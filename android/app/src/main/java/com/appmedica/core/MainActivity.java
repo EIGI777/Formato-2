@@ -23,8 +23,8 @@ import java.util.concurrent.Executors;
 
 public class MainActivity extends Activity {
 
-    private static final String SCRIPT_URL = "https://script.google.com/macros/s/REEMPLAZA_AQUI/exec";
-    private static final String SCRIPT_TOKEN = "CAMBIA_ESTO_POR_UN_TOKEN_LARGO_123";
+    private static final String SCRIPT_URL = "https://script.google.com/macros/s/AKfycbwMcNEkBuEUNX5TwNH_V4utYeBRvGrqxYdIlSs9s1DhZrKGCAmCKtIbpw5WFftKXEw-/exec";
+    private static final String SCRIPT_TOKEN = "PIWGil100%";
 
     private EditText etSheetUrl, etSheetName, etCol, etRow;
     private Button btnRead, btnWrite;
