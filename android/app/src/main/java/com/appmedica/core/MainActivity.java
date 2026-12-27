@@ -12,7 +12,7 @@ import com.fx.sheet;
 
 public class MainActivity extends Activity {
 
-    private static final String SCRIPT_URL = "https://script.google.com/macros/s/AKfycbwSGBJhQA9sHidoNsWUx0U9YBoMinnb8-EXXY9Rihfc42McKCfsMYs67R7_1QTDr9lg/exec";
+    private static final String SCRIPT_URL = "https://script.google.com/macros/s/AKfycby3as0xm04bSK_29xq0kN-U92RLXVpolKFVMCPIKgGwBXauexNWKYON6ocXfRdbOtN5/exec";
     private static final String SCRIPT_TOKEN = "PIWGil100%";
 
     private EditText etSheetUrl, etSheetName, etCol, etRow;
