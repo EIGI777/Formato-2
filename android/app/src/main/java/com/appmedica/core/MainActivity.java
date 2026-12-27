@@ -8,33 +8,24 @@ import android.widget.EditText;
 import android.widget.TextView;
 import android.widget.Toast;
 
-import org.json.JSONObject;
-
-import java.io.BufferedReader;
-import java.io.InputStream;
-import java.io.InputStreamReader;
-import java.io.OutputStream;
-import java.net.HttpURLConnection;
-import java.net.URL;
-import java.net.URLEncoder;
-import java.nio.charset.StandardCharsets;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
+import com.fx.sheet;
 
 public class MainActivity extends Activity {
 
-    private static final String SCRIPT_URL = "https://script.google.com/macros/s/AKfycbwMcNEkBuEUNX5TwNH_V4utYeBRvGrqxYdIlSs9s1DhZrKGCAmCKtIbpw5WFftKXEw-/exec";
+    private static final String SCRIPT_URL = "https://script.google.com/macros/s/AKfycbwSGBJhQA9sHidoNsWUx0U9YBoMinnb8-EXXY9Rihfc42McKCfsMYs67R7_1QTDr9lg/exec";
     private static final String SCRIPT_TOKEN = "PIWGil100%";
 
     private EditText etSheetUrl, etSheetName, etCol, etRow;
     private Button btnRead, btnWrite;
     private TextView tvResult;
-    private final ExecutorService executor = Executors.newSingleThreadExecutor();
+    private sheet apiSheet;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_main);
+
+        apiSheet = new sheet(SCRIPT_URL, SCRIPT_TOKEN);
 
         etSheetUrl = findViewById(R.id.etSheetUrl);
         etSheetName = findViewById(R.id.etSheetName);
@@ -45,49 +36,26 @@ public class MainActivity extends Activity {
         tvResult = findViewById(R.id.tvResult);
 
         btnRead.setOnClickListener(v -> leerCelda());
-        btnWrite.setOnClickListener(v -> abrirDialogoEscritura(tvResult.getText().toString().equals("Sin datos aún") ? "" : tvResult.getText().toString()));
+        btnWrite.setOnClickListener(v -> abrirDialogoEscritura(
+                "Sin datos aún".equals(tvResult.getText().toString()) ? "" : tvResult.getText().toString()
+        ));
     }
 
     private void leerCelda() {
-        String id = etSheetUrl.getText().toString().trim();
-        String sheet = etSheetName.getText().toString().trim();
-        String col = etCol.getText().toString().trim().toUpperCase();
-        String row = etRow.getText().toString().trim();
-
-        if (id.isEmpty() || sheet.isEmpty() || col.isEmpty() || row.isEmpty()) {
-            toast("Completa URL/ID, hoja, columna y fila.");
-            return;
-        }
-
+        if (!camposValidos()) return;
         setLoading(true);
-        executor.execute(() -> {
-            try {
-                String query = "?action=read"
-                        + "&token=" + URLEncoder.encode(SCRIPT_TOKEN, "UTF-8")
-                        + "&id=" + URLEncoder.encode(id, "UTF-8")
-                        + "&sheet=" + URLEncoder.encode(sheet, "UTF-8")
-                        + "&col=" + URLEncoder.encode(col, "UTF-8")
-                        + "&row=" + URLEncoder.encode(row, "UTF-8");
+        apiSheet.leer(url(), hoja(), col(), fila(), new sheet.Callback<String>() {
+            @Override
+            public void onSuccess(String valor) {
+                setLoading(false);
+                tvResult.setText(valor);
+                abrirDialogoEscritura(valor);
+            }
 
-                String responseStr = httpGet(SCRIPT_URL + query);
-                JSONObject json = new JSONObject(responseStr);
-
-                runOnUiThread(() -> {
-                    setLoading(false);
-                    if (!json.optBoolean("ok", false)) {
-                        toast("Error: " + json.optString("error", "desconocido"));
-                        return;
-                    }
-                    boolean exists = json.optBoolean("exists", false);
-                    String value = json.optString("value", "");
-                    tvResult.setText(exists ? value : "(La hoja aún no existe)");
-                    abrirDialogoEscritura(value);
-                });
-            } catch (Exception e) {
-                runOnUiThread(() -> {
-                    setLoading(false);
-                    toast("Error de red: " + e.getMessage());
-                });
+            @Override
+            public void onError(String error) {
+                setLoading(false);
+                toast("Error al leer: " + error);
             }
         });
     }
@@ -95,100 +63,45 @@ public class MainActivity extends Activity {
     private void abrirDialogoEscritura(String valorActual) {
         EditText input = new EditText(this);
         input.setText(valorActual);
-        input.setHint("Nuevo contenido para la celda");
-
         new AlertDialog.Builder(this)
-                .setTitle("Celda " + etCol.getText().toString().trim().toUpperCase() + etRow.getText().toString().trim())
-                .setMessage("Edita el texto y presiona Escribir (si la hoja no existe, se creará).")
+                .setTitle("Celda " + col() + fila())
                 .setView(input)
                 .setNegativeButton("Cerrar", null)
-                .setPositiveButton("Escribir", (dialog, which) -> escribirCelda(input.getText().toString()))
+                .setPositiveButton("Escribir", (d, w) -> escribirCelda(input.getText().toString()))
                 .show();
     }
 
     private void escribirCelda(String nuevoValor) {
-        String id = etSheetUrl.getText().toString().trim();
-        String sheet = etSheetName.getText().toString().trim();
-        String col = etCol.getText().toString().trim().toUpperCase();
-        String row = etRow.getText().toString().trim();
-
-        if (id.isEmpty() || sheet.isEmpty() || col.isEmpty() || row.isEmpty()) {
-            toast("Completa URL/ID, hoja, columna y fila.");
-            return;
-        }
-
+        if (!camposValidos()) return;
         setLoading(true);
-        executor.execute(() -> {
-            try {
-                JSONObject body = new JSONObject();
-                body.put("action", "write");
-                body.put("token", SCRIPT_TOKEN);
-                body.put("id", id);
-                body.put("sheet", sheet);
-                body.put("col", col);
-                body.put("row", Integer.parseInt(row));
-                body.put("value", nuevoValor);
+        apiSheet.escribir(url(), hoja(), col(), fila(), nuevoValor, new sheet.Callback<String>() {
+            @Override
+            public void onSuccess(String guardado) {
+                setLoading(false);
+                tvResult.setText(guardado);
+                toast("Texto guardado.");
+            }
 
-                String responseStr = httpPostJson(SCRIPT_URL, body.toString());
-                JSONObject json = new JSONObject(responseStr);
-
-                runOnUiThread(() -> {
-                    setLoading(false);
-                    if (!json.optBoolean("ok", false)) {
-                        toast("Error: " + json.optString("error", "desconocido"));
-                        return;
-                    }
-                    String saved = json.optString("value", nuevoValor);
-                    boolean created = json.optBoolean("createdSheet", false);
-                    tvResult.setText(saved);
-                    toast(created ? "Hoja creada y texto guardado." : "Texto guardado.");
-                });
-            } catch (Exception e) {
-                runOnUiThread(() -> {
-                    setLoading(false);
-                    toast("Error al escribir: " + e.getMessage());
-                });
+            @Override
+            public void onError(String error) {
+                setLoading(false);
+                toast("Error al escribir: " + error);
             }
         });
     }
 
-    private String httpGet(String urlStr) throws Exception {
-        HttpURLConnection conn = (HttpURLConnection) new URL(urlStr).openConnection();
-        conn.setRequestMethod("GET");
-        conn.setInstanceFollowRedirects(true);
-        conn.setConnectTimeout(15000);
-        conn.setReadTimeout(15000);
-        return readStream(conn);
-    }
-
-    private String httpPostJson(String urlStr, String jsonBody) throws Exception {
-        HttpURLConnection conn = (HttpURLConnection) new URL(urlStr).openConnection();
-        conn.setRequestMethod("POST");
-        conn.setInstanceFollowRedirects(true);
-        conn.setConnectTimeout(15000);
-        conn.setReadTimeout(15000);
-        conn.setDoOutput(true);
-        conn.setRequestProperty("Content-Type", "application/json; charset=UTF-8");
-
-        try (OutputStream os = conn.getOutputStream()) {
-            os.write(jsonBody.getBytes(StandardCharsets.UTF_8));
+    private boolean camposValidos() {
+        if (url().isEmpty() || hoja().isEmpty() || col().isEmpty() || fila().isEmpty()) {
+            toast("Completa URL/ID, hoja, columna y fila.");
+            return false;
         }
-        return readStream(conn);
+        return true;
     }
 
-    private String readStream(HttpURLConnection conn) throws Exception {
-        InputStream stream = conn.getResponseCode() >= 400 ? conn.getErrorStream() : conn.getInputStream();
-        try (BufferedReader br = new BufferedReader(new InputStreamReader(stream, StandardCharsets.UTF_8))) {
-            StringBuilder sb = new StringBuilder();
-            String line;
-            while ((line = br.readLine()) != null) {
-                sb.append(line);
-            }
-            return sb.toString();
-        } finally {
-            conn.disconnect();
-        }
-    }
+    private String url() { return etSheetUrl.getText().toString().trim(); }
+    private String hoja() { return etSheetName.getText().toString().trim(); }
+    private String col() { return etCol.getText().toString().trim().toUpperCase(); }
+    private String fila() { return etRow.getText().toString().trim(); }
 
     private void setLoading(boolean loading) {
         btnRead.setEnabled(!loading);
@@ -198,11 +111,5 @@ public class MainActivity extends Activity {
 
     private void toast(String msg) {
         Toast.makeText(this, msg, Toast.LENGTH_LONG).show();
-    }
-
-    @Override
-    protected void onDestroy() {
-        super.onDestroy();
-        executor.shutdown();
     }
 }
